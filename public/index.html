@@ -75,40 +75,6 @@
       flex-wrap: wrap;
     }
 
-    .city-form {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      background: var(--surface-alt);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 4px 6px 4px 10px;
-    }
-
-    .city-form input {
-      background: transparent;
-      border: none;
-      color: var(--text);
-      font-size: 0.85rem;
-      width: 120px;
-      outline: none;
-    }
-
-    .city-btn {
-      background: #1e293b;
-      color: #e2e8f0;
-      border: 1px solid #334155;
-      border-radius: 7px;
-      padding: 5px 10px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .city-btn:hover {
-      background: #334155;
-    }
-
     .badge {
       display: inline-flex;
       align-items: center;
@@ -282,13 +248,9 @@
     <header>
       <div class="title-group">
         <h1>STM32 + HW-605 Telemetry Dashboard</h1>
-        <p>Live vitals from STM32 + gated online weather telemetry</p>
+        <p>Real-time physiological and environmental sensor telemetry</p>
       </div>
       <div class="controls">
-        <form class="city-form" onsubmit="updateCity(event)">
-          <input id="cityInput" type="text" placeholder="City name..." value="Bengaluru" />
-          <button type="submit" class="city-btn">Set City</button>
-        </form>
         <span id="statusBadge" class="badge">
           <span class="dot"></span>
           <span id="statusText">Connecting...</span>
@@ -327,25 +289,25 @@
 
       <div id="tempCard" class="card inactive">
         <div class="card-header">
-          <span class="card-label">Online Temperature</span>
-          <span id="tempCityTag" class="pill">Awaiting IoT</span>
+          <span class="card-label">Temperature</span>
+          <span class="pill">&deg;C</span>
         </div>
         <div id="tempVal" class="kpi-value temp-color">-- &deg;C</div>
         <div class="kpi-footer">
-          <span>Open-Meteo Live</span>
-          <span id="tempStatus">Board Offline</span>
+          <span>Ambient Channel</span>
+          <span id="tempStatus">Standby</span>
         </div>
       </div>
 
       <div id="humCard" class="card inactive">
         <div class="card-header">
-          <span class="card-label">Online Humidity</span>
-          <span id="humCityTag" class="pill">Awaiting IoT</span>
+          <span class="card-label">Humidity</span>
+          <span class="pill">% RH</span>
         </div>
         <div id="humVal" class="kpi-value hum-color">--%</div>
         <div class="kpi-footer">
           <span>Relative Humidity</span>
-          <span id="humStatus">Board Offline</span>
+          <span id="humStatus">Standby</span>
         </div>
       </div>
 
@@ -393,13 +355,13 @@
       </div>
     </div>
 
-    <!-- Row 2: Online Weather Chart + Raw Optical PPG Chart -->
+    <!-- Row 2: Temperature & Humidity Chart + Raw Optical PPG Chart -->
     <div class="charts-row">
-      <div id="weatherChartCard" class="card chart-card inactive">
-        <h2>Ambient Temperature &amp; Humidity (Active Only During IoT Stream)</h2>
-        <p>Online weather readings synced while STM32 data is streaming</p>
+      <div id="envChartCard" class="card chart-card inactive">
+        <h2>Temperature &amp; Humidity</h2>
+        <p>Ambient temperature (&deg;C) and relative humidity (%) over time</p>
         <div class="chart-wrapper">
-          <canvas id="weatherChart"></canvas>
+          <canvas id="envChart"></canvas>
         </div>
       </div>
 
@@ -415,7 +377,6 @@
 
   <script>
     let ignoreUntil = 0;
-    let cityInitialized = false;
 
     function buildAxisOptions(yTitle, yMin, yMax, stepSize, tickFormatter) {
       return {
@@ -504,8 +465,8 @@
       options: buildAxisOptions("Heart Rate (BPM)", 40, 160, 20, (v) => `${v}`)
     });
 
-    // 3. Ambient Temperature & Humidity Dual-Axis Chart
-    const weatherChart = new Chart(document.getElementById("weatherChart"), {
+    // 3. Temperature & Humidity Dual-Axis Chart
+    const envChart = new Chart(document.getElementById("envChart"), {
       type: "line",
       data: {
         labels: [],
@@ -636,13 +597,11 @@
       document.getElementById("hrVal").textContent = "-- BPM";
       document.getElementById("tempVal").innerHTML = "-- &deg;C";
       document.getElementById("humVal").textContent = "--%";
-      document.getElementById("tempCityTag").textContent = "Awaiting IoT";
-      document.getElementById("humCityTag").textContent = "Awaiting IoT";
-      document.getElementById("tempStatus").textContent = "Board Offline";
-      document.getElementById("humStatus").textContent = "Board Offline";
+      document.getElementById("tempStatus").textContent = "Standby";
+      document.getElementById("humStatus").textContent = "Standby";
       document.getElementById("tempCard").classList.add("inactive");
       document.getElementById("humCard").classList.add("inactive");
-      document.getElementById("weatherChartCard").classList.add("inactive");
+      document.getElementById("envChartCard").classList.add("inactive");
 
       document.getElementById("irVal").textContent = "0";
       document.getElementById("redVal").textContent = "0";
@@ -653,34 +612,11 @@
       document.getElementById("sampleCount").textContent = "Samples: 0";
       document.getElementById("lastUpdated").textContent = "Updated: --";
 
-      [spo2Chart, hrChart, weatherChart, opticalChart].forEach((chart) => {
+      [spo2Chart, hrChart, envChart, opticalChart].forEach((chart) => {
         chart.data.labels = [];
         chart.data.datasets.forEach((ds) => (ds.data = []));
         chart.update();
       });
-    }
-
-    async function updateCity(event) {
-      event.preventDefault();
-      const input = document.getElementById("cityInput");
-      const city = input.value.trim();
-      if (!city) return;
-
-      try {
-        const res = await fetch("/api/location", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ city })
-        });
-        const data = await res.json();
-        if (data.ok) {
-          input.value = data.city;
-        } else {
-          alert(data.error || "City not found");
-        }
-      } catch (err) {
-        console.error(err);
-      }
     }
 
     async function resetValues() {
@@ -709,12 +645,7 @@
 
       try {
         const res = await fetch("/api/latest");
-        const { latest, history, city } = await res.json();
-
-        if (!cityInitialized && city) {
-          document.getElementById("cityInput").value = city;
-          cityInitialized = true;
-        }
+        const { latest, history } = await res.json();
 
         const badge = document.getElementById("statusBadge");
         const statusText = document.getElementById("statusText");
@@ -723,12 +654,12 @@
           ? (Date.now() - new Date(latest.updatedAt).getTime()) / 1000
           : 999;
 
-        // True ONLY when data is actively arriving from the STM32 board
-        const isBoardStreaming = Boolean(latest.updatedAt) && ageSec <= 10;
+        // True ONLY while values are actively arriving from the sensor board
+        const isSensorStreaming = Boolean(latest.updatedAt) && ageSec <= 10;
 
-        if (!isBoardStreaming) {
+        if (!isSensorStreaming) {
           badge.className = "badge";
-          statusText.textContent = latest.updatedAt ? "IoT Board Offline" : "Waiting for IoT Board";
+          statusText.textContent = latest.updatedAt ? "Sensor Offline" : "Waiting for Sensor";
         } else if (!latest.finger) {
           badge.className = "badge nofinger";
           statusText.textContent = "Live • No Finger";
@@ -739,44 +670,40 @@
 
         // Update SpO2 & HR KPIs
         document.getElementById("spo2Val").textContent =
-          isBoardStreaming && latest.finger && latest.spo2 ? `${latest.spo2}%` : "--%";
+          isSensorStreaming && latest.finger && latest.spo2 ? `${latest.spo2}%` : "--%";
         document.getElementById("hrVal").textContent =
-          isBoardStreaming && latest.finger && latest.hr ? `${latest.hr} BPM` : "-- BPM";
+          isSensorStreaming && latest.finger && latest.hr ? `${latest.hr} BPM` : "-- BPM";
 
-        // Display online Temperature & Humidity ONLY when IoT data is streaming
+        // Display Temperature & Humidity ONLY when values are coming from the sensor
         const tempCard = document.getElementById("tempCard");
         const humCard = document.getElementById("humCard");
-        const weatherChartCard = document.getElementById("weatherChartCard");
+        const envChartCard = document.getElementById("envChartCard");
 
-        if (isBoardStreaming && latest.tempC !== null && latest.humidity !== null) {
+        if (isSensorStreaming && latest.tempC !== null && latest.humidity !== null) {
           tempCard.classList.remove("inactive");
           humCard.classList.remove("inactive");
-          weatherChartCard.classList.remove("inactive");
+          envChartCard.classList.remove("inactive");
 
           document.getElementById("tempVal").innerHTML = `${latest.tempC.toFixed(1)} &deg;C`;
           document.getElementById("humVal").textContent = `${Math.round(latest.humidity)}%`;
-          document.getElementById("tempCityTag").textContent = latest.city || city || "Live";
-          document.getElementById("humCityTag").textContent = latest.city || city || "Live";
-          document.getElementById("tempStatus").textContent = "Synced w/ IoT";
-          document.getElementById("humStatus").textContent = "Synced w/ IoT";
+          document.getElementById("tempStatus").textContent = "Active";
+          document.getElementById("humStatus").textContent = "Active";
         } else {
           tempCard.classList.add("inactive");
           humCard.classList.add("inactive");
-          weatherChartCard.classList.add("inactive");
+          envChartCard.classList.add("inactive");
 
           document.getElementById("tempVal").innerHTML = "-- &deg;C";
           document.getElementById("humVal").textContent = "--%";
-          document.getElementById("tempCityTag").textContent = "Awaiting IoT";
-          document.getElementById("humCityTag").textContent = "Awaiting IoT";
-          document.getElementById("tempStatus").textContent = "Board Offline";
-          document.getElementById("humStatus").textContent = "Board Offline";
+          document.getElementById("tempStatus").textContent = "Standby";
+          document.getElementById("humStatus").textContent = "Standby";
         }
 
         // Update Optical & Metadata KPIs
-        document.getElementById("irVal").textContent = isBoardStreaming
+        document.getElementById("irVal").textContent = isSensorStreaming
           ? (latest.ir || 0).toLocaleString()
           : "0";
-        document.getElementById("redVal").textContent = isBoardStreaming
+        document.getElementById("redVal").textContent = isSensorStreaming
           ? (latest.red || 0).toLocaleString()
           : "0";
         document.getElementById("sampleCount").textContent = `Samples: ${history.length}`;
@@ -808,11 +735,11 @@
         hrChart.data.datasets[0].data = history.map((h) => h.hr);
         hrChart.update();
 
-        // Weather chart plots data only while the IoT board stream is active
-        weatherChart.data.labels = isBoardStreaming ? labels : [];
-        weatherChart.data.datasets[0].data = isBoardStreaming ? history.map((h) => h.tempC) : [];
-        weatherChart.data.datasets[1].data = isBoardStreaming ? history.map((h) => h.humidity) : [];
-        weatherChart.update();
+        // Temperature & Humidity chart plots ONLY while the sensor stream is active
+        envChart.data.labels = isSensorStreaming ? labels : [];
+        envChart.data.datasets[0].data = isSensorStreaming ? history.map((h) => h.tempC) : [];
+        envChart.data.datasets[1].data = isSensorStreaming ? history.map((h) => h.humidity) : [];
+        envChart.update();
 
         opticalChart.data.labels = labels;
         opticalChart.data.datasets[0].data = history.map((h) => h.ir);
