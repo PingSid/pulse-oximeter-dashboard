@@ -1,0 +1,128 @@
+#include <Wire.h>
+#include "MAX30105.h"
+#include "spo2_algorithm.h"
+
+// Set to 1 if your HW-605 batch has swapped Red and IR LEDs
+#define HW605_SWAP_RED_IR 0
+
+// Minimum IR reading to consider a finger present on the sensor
+#define FINGER_THRESHOLD  50000UL
+
+MAX30105 particleSensor;
+
+const int32_t bufferLength = 100; // 4 seconds at 25 Hz effective rate
+uint32_t irBuffer[100];
+uint32_t redBuffer[100];
+
+int32_t spo2 = 0;
+int8_t  validSPO2 = 0;
+int32_t heartRate = 0;
+int8_t  validHeartRate = 0;
+
+void readSample(int32_t index) {
+  while (!particleSensor.available()) {
+    particleSensor.check();
+  }
+
+  uint32_t rawRed = particleSensor.getRed();
+  uint32_t rawIR  = particleSensor.getIR();
+  particleSensor.nextSample();
+
+#if HW605_SWAP_RED_IR
+  redBuffer[index] = rawIR;
+  irBuffer[index]  = rawRed;
+#else
+  redBuffer[index] = rawRed;
+  irBuffer[index]  = rawIR;
+#endif
+}
+
+void setup() {
+  Serial.begin(115200);
+  while (!Serial && millis() < 3000) {}
+
+  Serial.println("\n=== B-L4S5I-IOT01A + HW-605 (MAX30102) ===");
+
+  // Force I2C1 onto the Arduino Uno V3 header pins (D14 = PB9, D15 = PB8)
+  Wire.setSDA(PB9);
+  Wire.setSCL(PB8);
+
+  // Use 100 kHz (I2C_SPEED_STANDARD) for reliable HW-605 communication
+  if (!particleSensor.begin(Wire, I2C_SPEED_STANDARD)) {
+    Serial.println("ERROR: HW-605 (MAX30102) not found on PB8/PB9. Check wiring.");
+    while (1) {
+      delay(1000);
+    }
+  }
+
+  // Sensor configuration: 100 Hz / 4x average = 25 Hz (matches spo2_algorithm.h)
+  byte ledBrightness = 60;   // ~12 mA (0 = Off, 255 = 50 mA)
+  byte sampleAverage = 4;    // 1, 2, 4, 8, 16, 32
+  byte ledMode       = 2;    // 2 = Red + IR
+  int  sampleRate    = 100;  // 50, 100, 200, 400, 800, 1000, 1600, 3200
+  int  pulseWidth    = 411;  // 69, 118, 215, 411 (18-bit ADC)
+  int  adcRange      = 4096; // 2048, 4096, 8192, 16384
+
+  particleSensor.setup(ledBrightness, sampleAverage, ledMode, sampleRate, pulseWidth, adcRange);
+
+  Serial.println("Sensor initialized. Rest your fingertip lightly on the HW-605...");
+
+  // Fill initial 4-second sample window
+  for (int32_t i = 0; i < bufferLength; i++) {
+    readSample(i);
+  }
+}
+
+void loop() {
+  // Shift the last 75 samples to the front (sliding window updates every ~1 second)
+  for (int32_t i = 25; i < bufferLength; i++) {
+    redBuffer[i - 25] = redBuffer[i];
+    irBuffer[i - 25]  = irBuffer[i];
+  }
+
+  // Collect 25 new samples (1 second at 25 Hz)
+  for (int32_t i = 75; i < bufferLength; i++) {
+    readSample(i);
+  }
+
+  // Check finger presence using the latest IR value
+  if (irBuffer[bufferLength - 1] < FINGER_THRESHOLD) {
+    Serial.print("No finger detected (IR=");
+    Serial.print(irBuffer[bufferLength - 1]);
+    Serial.println(")");
+    return;
+  }
+
+  // Run Maxim SpO2 & Heart Rate algorithm
+  maxim_heart_rate_and_oxygen_saturation(
+    irBuffer,
+    bufferLength,
+    redBuffer,
+    &spo2,
+    &validSPO2,
+    &heartRate,
+    &validHeartRate
+  );
+
+  Serial.print("SpO2: ");
+  if (validSPO2) {
+    Serial.print(spo2);
+    Serial.print("%");
+  } else {
+    Serial.print("--");
+  }
+
+  Serial.print(" | HR: ");
+  if (validHeartRate) {
+    Serial.print(heartRate);
+    Serial.print(" BPM");
+  } else {
+    Serial.print("--");
+  }
+
+  Serial.print(" | Raw(R=");
+  Serial.print(redBuffer[bufferLength - 1]);
+  Serial.print(", IR=");
+  Serial.print(irBuffer[bufferLength - 1]);
+  Serial.println(")");
+}
