@@ -15,6 +15,8 @@
       --muted: #94a3b8;
       --spo2: #38bdf8;
       --hr: #fb7185;
+      --temp: #fb923c;
+      --hum: #2dd4bf;
       --ir: #a78bfa;
       --red: #f59e0b;
       --ok: #10b981;
@@ -37,11 +39,10 @@
     }
 
     .container {
-      max-width: 1120px;
+      max-width: 1160px;
       margin: 0 auto;
     }
 
-    /* Top Header */
     header {
       display: flex;
       justify-content: space-between;
@@ -70,8 +71,42 @@
     .controls {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       flex-wrap: wrap;
+    }
+
+    .city-form {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px 6px 4px 10px;
+    }
+
+    .city-form input {
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 0.85rem;
+      width: 120px;
+      outline: none;
+    }
+
+    .city-btn {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .city-btn:hover {
+      background: #334155;
     }
 
     .badge {
@@ -125,7 +160,7 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 8px 16px;
+      padding: 8px 14px;
       border-radius: 10px;
       border: 1px solid rgba(239, 68, 68, 0.45);
       background: rgba(239, 68, 68, 0.12);
@@ -142,14 +177,9 @@
       color: #ffffff;
     }
 
-    .reset-btn:active {
-      transform: scale(0.97);
-    }
-
-    /* Metric Cards */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: 16px;
       margin-bottom: 20px;
     }
@@ -161,16 +191,21 @@
       padding: 20px;
     }
 
+    .card.inactive {
+      opacity: 0.6;
+    }
+
     .card-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
       margin-bottom: 10px;
+      gap: 8px;
     }
 
     .card-label {
       color: var(--muted);
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.06em;
@@ -183,10 +218,11 @@
       border-radius: 6px;
       background: var(--surface-alt);
       color: var(--muted);
+      white-space: nowrap;
     }
 
     .kpi-value {
-      font-size: 2.5rem;
+      font-size: 2.35rem;
       font-weight: 800;
       line-height: 1.1;
       margin-bottom: 10px;
@@ -195,19 +231,20 @@
 
     .spo2-color { color: var(--spo2); }
     .hr-color { color: var(--hr); }
+    .temp-color { color: var(--temp); }
+    .hum-color { color: var(--hum); }
     .ir-color { color: var(--ir); }
     .red-color { color: var(--red); }
 
     .kpi-footer {
       display: flex;
       justify-content: space-between;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       color: var(--muted);
       border-top: 1px solid var(--border);
       padding-top: 10px;
     }
 
-    /* Charts Grid */
     .charts-row {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
@@ -235,12 +272,8 @@
 
     .chart-wrapper {
       position: relative;
-      height: 260px;
+      height: 255px;
       width: 100%;
-    }
-
-    .chart-wrapper.tall {
-      height: 280px;
     }
   </style>
 </head>
@@ -248,10 +281,14 @@
   <div class="container">
     <header>
       <div class="title-group">
-        <h1>STM32 + HW-605 Pulse Oximeter</h1>
-        <p>Real-time blood oxygen, heart rate, and optical PPG telemetry</p>
+        <h1>STM32 + HW-605 Telemetry Dashboard</h1>
+        <p>Live vitals from STM32 + gated online weather telemetry</p>
       </div>
       <div class="controls">
+        <form class="city-form" onsubmit="updateCity(event)">
+          <input id="cityInput" type="text" placeholder="City name..." value="Bengaluru" />
+          <button type="submit" class="city-btn">Set City</button>
+        </form>
         <span id="statusBadge" class="badge">
           <span class="dot"></span>
           <span id="statusText">Connecting...</span>
@@ -262,12 +299,12 @@
       </div>
     </header>
 
-    <!-- 4 KPI Summary Cards -->
+    <!-- 6 KPI Cards -->
     <div class="kpi-grid">
       <div class="card">
         <div class="card-header">
           <span class="card-label">Blood Oxygen (SpO2)</span>
-          <span id="spo2Tag" class="pill">Target 95–100%</span>
+          <span class="pill">Target 95–100%</span>
         </div>
         <div id="spo2Val" class="kpi-value spo2-color">--%</div>
         <div class="kpi-footer">
@@ -279,7 +316,7 @@
       <div class="card">
         <div class="card-header">
           <span class="card-label">Heart Rate</span>
-          <span id="hrTag" class="pill">Target 60–100 BPM</span>
+          <span class="pill">Target 60–100 BPM</span>
         </div>
         <div id="hrVal" class="kpi-value hr-color">-- BPM</div>
         <div class="kpi-footer">
@@ -288,14 +325,38 @@
         </div>
       </div>
 
+      <div id="tempCard" class="card inactive">
+        <div class="card-header">
+          <span class="card-label">Online Temperature</span>
+          <span id="tempCityTag" class="pill">Awaiting IoT</span>
+        </div>
+        <div id="tempVal" class="kpi-value temp-color">-- &deg;C</div>
+        <div class="kpi-footer">
+          <span>Open-Meteo Live</span>
+          <span id="tempStatus">Board Offline</span>
+        </div>
+      </div>
+
+      <div id="humCard" class="card inactive">
+        <div class="card-header">
+          <span class="card-label">Online Humidity</span>
+          <span id="humCityTag" class="pill">Awaiting IoT</span>
+        </div>
+        <div id="humVal" class="kpi-value hum-color">--%</div>
+        <div class="kpi-footer">
+          <span>Relative Humidity</span>
+          <span id="humStatus">Board Offline</span>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-header">
           <span class="card-label">Infrared (IR) Signal</span>
-          <span id="fingerTag" class="pill">Threshold &ge; 50k</span>
+          <span class="pill">Threshold &ge; 50k</span>
         </div>
         <div id="irVal" class="kpi-value ir-color">0</div>
         <div class="kpi-footer">
-          <span>MAX30102 18-bit ADC</span>
+          <span>MAX30102 ADC</span>
           <span id="sampleCount">Samples: 0</span>
         </div>
       </div>
@@ -313,11 +374,11 @@
       </div>
     </div>
 
-    <!-- Row 1: Separate SpO2 and Heart Rate Charts -->
+    <!-- Row 1: SpO2 and Heart Rate Charts -->
     <div class="charts-row">
       <div class="card chart-card">
         <h2>Blood Oxygen Saturation (SpO2)</h2>
-        <p>Percentage oxygen saturation over time (85% – 100% scale)</p>
+        <p>Oxygen saturation percentage over time (85% – 100% scale)</p>
         <div class="chart-wrapper">
           <canvas id="spo2Chart"></canvas>
         </div>
@@ -332,35 +393,39 @@
       </div>
     </div>
 
-    <!-- Row 2: Full-width Optical Intensity (IR & Red) Chart -->
-    <div class="card chart-card">
-      <h2>Raw Optical PPG Intensity (IR vs. Red Channel)</h2>
-      <p>Raw reflected light counts used to detect finger contact and pulse perfusion</p>
-      <div class="chart-wrapper tall">
-        <canvas id="opticalChart"></canvas>
+    <!-- Row 2: Online Weather Chart + Raw Optical PPG Chart -->
+    <div class="charts-row">
+      <div id="weatherChartCard" class="card chart-card inactive">
+        <h2>Ambient Temperature &amp; Humidity (Active Only During IoT Stream)</h2>
+        <p>Online weather readings synced while STM32 data is streaming</p>
+        <div class="chart-wrapper">
+          <canvas id="weatherChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <h2>Raw Optical PPG Intensity (IR vs. Red Channel)</h2>
+        <p>Reflected light counts for finger detection and pulse perfusion</p>
+        <div class="chart-wrapper">
+          <canvas id="opticalChart"></canvas>
+        </div>
       </div>
     </div>
   </div>
 
   <script>
     let ignoreUntil = 0;
+    let cityInitialized = false;
 
     function buildAxisOptions(yTitle, yMin, yMax, stepSize, tickFormatter) {
       return {
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
-        interaction: {
-          mode: "index",
-          intersect: false
-        },
+        interaction: { mode: "index", intersect: false },
         plugins: {
           legend: {
-            labels: {
-              color: "#e2e8f0",
-              boxWidth: 12,
-              font: { size: 12 }
-            }
+            labels: { color: "#e2e8f0", boxWidth: 12, font: { size: 12 } }
           }
         },
         scales: {
@@ -371,14 +436,8 @@
               color: "#94a3b8",
               font: { size: 11, weight: "600" }
             },
-            ticks: {
-              color: "#94a3b8",
-              maxTicksLimit: 8,
-              font: { size: 11 }
-            },
-            grid: {
-              color: "rgba(51, 65, 85, 0.35)"
-            }
+            ticks: { color: "#94a3b8", maxTicksLimit: 7, font: { size: 11 } },
+            grid: { color: "rgba(51, 65, 85, 0.35)" }
           },
           y: {
             min: yMin,
@@ -395,9 +454,7 @@
               font: { size: 11 },
               callback: tickFormatter || ((v) => v)
             },
-            grid: {
-              color: "rgba(51, 65, 85, 0.35)"
-            }
+            grid: { color: "rgba(51, 65, 85, 0.35)" }
           }
         }
       };
@@ -447,7 +504,88 @@
       options: buildAxisOptions("Heart Rate (BPM)", 40, 160, 20, (v) => `${v}`)
     });
 
-    // 3. Optical Intensity (IR & Red) Chart
+    // 3. Ambient Temperature & Humidity Dual-Axis Chart
+    const weatherChart = new Chart(document.getElementById("weatherChart"), {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Temperature (°C)",
+            data: [],
+            borderColor: "#fb923c",
+            backgroundColor: "rgba(251, 146, 60, 0.14)",
+            borderWidth: 2.5,
+            pointRadius: 2.5,
+            yAxisID: "y",
+            tension: 0.3
+          },
+          {
+            label: "Humidity (%)",
+            data: [],
+            borderColor: "#2dd4bf",
+            backgroundColor: "rgba(45, 212, 191, 0.14)",
+            borderWidth: 2.5,
+            pointRadius: 2.5,
+            yAxisID: "y1",
+            tension: 0.3
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: {
+            labels: { color: "#e2e8f0", boxWidth: 12, font: { size: 12 } }
+          }
+        },
+        scales: {
+          x: {
+            title: {
+              display: true,
+              text: "Timestamp (HH:MM:SS)",
+              color: "#94a3b8",
+              font: { size: 11, weight: "600" }
+            },
+            ticks: { color: "#94a3b8", maxTicksLimit: 7, font: { size: 11 } },
+            grid: { color: "rgba(51, 65, 85, 0.35)" }
+          },
+          y: {
+            type: "linear",
+            position: "left",
+            suggestedMin: 10,
+            suggestedMax: 45,
+            title: {
+              display: true,
+              text: "Temperature (°C)",
+              color: "#fb923c",
+              font: { size: 11, weight: "600" }
+            },
+            ticks: { color: "#fb923c", font: { size: 11 }, callback: (v) => `${v}°` },
+            grid: { color: "rgba(51, 65, 85, 0.35)" }
+          },
+          y1: {
+            type: "linear",
+            position: "right",
+            min: 0,
+            max: 100,
+            title: {
+              display: true,
+              text: "Humidity (%)",
+              color: "#2dd4bf",
+              font: { size: 11, weight: "600" }
+            },
+            ticks: { color: "#2dd4bf", font: { size: 11 }, callback: (v) => `${v}%` },
+            grid: { drawOnChartArea: false }
+          }
+        }
+      }
+    });
+
+    // 4. Optical Intensity (IR & Red) Chart
     const opticalChart = new Chart(document.getElementById("opticalChart"), {
       type: "line",
       data: {
@@ -467,7 +605,6 @@
             label: "Red LED Counts",
             data: [],
             borderColor: "#f59e0b",
-            backgroundColor: "rgba(245, 158, 11, 0.08)",
             borderWidth: 2,
             pointRadius: 2,
             fill: false,
@@ -487,15 +624,26 @@
     function computeStats(values) {
       const valid = values.filter((v) => typeof v === "number" && !isNaN(v));
       if (!valid.length) return null;
-      const min = Math.min(...valid);
-      const max = Math.max(...valid);
-      const avg = Math.round(valid.reduce((a, b) => a + b, 0) / valid.length);
-      return { min, max, avg };
+      return {
+        min: Math.min(...valid),
+        max: Math.max(...valid),
+        avg: Math.round(valid.reduce((a, b) => a + b, 0) / valid.length)
+      };
     }
 
     function clearDashboardUI() {
       document.getElementById("spo2Val").textContent = "--%";
       document.getElementById("hrVal").textContent = "-- BPM";
+      document.getElementById("tempVal").innerHTML = "-- &deg;C";
+      document.getElementById("humVal").textContent = "--%";
+      document.getElementById("tempCityTag").textContent = "Awaiting IoT";
+      document.getElementById("humCityTag").textContent = "Awaiting IoT";
+      document.getElementById("tempStatus").textContent = "Board Offline";
+      document.getElementById("humStatus").textContent = "Board Offline";
+      document.getElementById("tempCard").classList.add("inactive");
+      document.getElementById("humCard").classList.add("inactive");
+      document.getElementById("weatherChartCard").classList.add("inactive");
+
       document.getElementById("irVal").textContent = "0";
       document.getElementById("redVal").textContent = "0";
       document.getElementById("spo2MinMax").textContent = "Min: -- | Max: --";
@@ -505,11 +653,34 @@
       document.getElementById("sampleCount").textContent = "Samples: 0";
       document.getElementById("lastUpdated").textContent = "Updated: --";
 
-      [spo2Chart, hrChart, opticalChart].forEach((chart) => {
+      [spo2Chart, hrChart, weatherChart, opticalChart].forEach((chart) => {
         chart.data.labels = [];
         chart.data.datasets.forEach((ds) => (ds.data = []));
         chart.update();
       });
+    }
+
+    async function updateCity(event) {
+      event.preventDefault();
+      const input = document.getElementById("cityInput");
+      const city = input.value.trim();
+      if (!city) return;
+
+      try {
+        const res = await fetch("/api/location", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ city })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          input.value = data.city;
+        } else {
+          alert(data.error || "City not found");
+        }
+      } catch (err) {
+        console.error(err);
+      }
     }
 
     async function resetValues() {
@@ -538,7 +709,12 @@
 
       try {
         const res = await fetch("/api/latest");
-        const { latest, history } = await res.json();
+        const { latest, history, city } = await res.json();
+
+        if (!cityInitialized && city) {
+          document.getElementById("cityInput").value = city;
+          cityInitialized = true;
+        }
 
         const badge = document.getElementById("statusBadge");
         const statusText = document.getElementById("statusText");
@@ -547,24 +723,62 @@
           ? (Date.now() - new Date(latest.updatedAt).getTime()) / 1000
           : 999;
 
-        if (!latest.updatedAt || ageSec > 10) {
+        // True ONLY when data is actively arriving from the STM32 board
+        const isBoardStreaming = Boolean(latest.updatedAt) && ageSec <= 10;
+
+        if (!isBoardStreaming) {
           badge.className = "badge";
-          statusText.textContent = latest.updatedAt ? "Bridge Offline" : "Waiting for Data";
+          statusText.textContent = latest.updatedAt ? "IoT Board Offline" : "Waiting for IoT Board";
         } else if (!latest.finger) {
           badge.className = "badge nofinger";
-          statusText.textContent = "No Finger Detected";
+          statusText.textContent = "Live • No Finger";
         } else {
           badge.className = "badge live";
           statusText.textContent = "Live • Finger Detected";
         }
 
-        // Update KPI numbers
+        // Update SpO2 & HR KPIs
         document.getElementById("spo2Val").textContent =
-          latest.finger && latest.spo2 ? `${latest.spo2}%` : "--%";
+          isBoardStreaming && latest.finger && latest.spo2 ? `${latest.spo2}%` : "--%";
         document.getElementById("hrVal").textContent =
-          latest.finger && latest.hr ? `${latest.hr} BPM` : "-- BPM";
-        document.getElementById("irVal").textContent = (latest.ir || 0).toLocaleString();
-        document.getElementById("redVal").textContent = (latest.red || 0).toLocaleString();
+          isBoardStreaming && latest.finger && latest.hr ? `${latest.hr} BPM` : "-- BPM";
+
+        // Display online Temperature & Humidity ONLY when IoT data is streaming
+        const tempCard = document.getElementById("tempCard");
+        const humCard = document.getElementById("humCard");
+        const weatherChartCard = document.getElementById("weatherChartCard");
+
+        if (isBoardStreaming && latest.tempC !== null && latest.humidity !== null) {
+          tempCard.classList.remove("inactive");
+          humCard.classList.remove("inactive");
+          weatherChartCard.classList.remove("inactive");
+
+          document.getElementById("tempVal").innerHTML = `${latest.tempC.toFixed(1)} &deg;C`;
+          document.getElementById("humVal").textContent = `${Math.round(latest.humidity)}%`;
+          document.getElementById("tempCityTag").textContent = latest.city || city || "Live";
+          document.getElementById("humCityTag").textContent = latest.city || city || "Live";
+          document.getElementById("tempStatus").textContent = "Synced w/ IoT";
+          document.getElementById("humStatus").textContent = "Synced w/ IoT";
+        } else {
+          tempCard.classList.add("inactive");
+          humCard.classList.add("inactive");
+          weatherChartCard.classList.add("inactive");
+
+          document.getElementById("tempVal").innerHTML = "-- &deg;C";
+          document.getElementById("humVal").textContent = "--%";
+          document.getElementById("tempCityTag").textContent = "Awaiting IoT";
+          document.getElementById("humCityTag").textContent = "Awaiting IoT";
+          document.getElementById("tempStatus").textContent = "Board Offline";
+          document.getElementById("humStatus").textContent = "Board Offline";
+        }
+
+        // Update Optical & Metadata KPIs
+        document.getElementById("irVal").textContent = isBoardStreaming
+          ? (latest.ir || 0).toLocaleString()
+          : "0";
+        document.getElementById("redVal").textContent = isBoardStreaming
+          ? (latest.red || 0).toLocaleString()
+          : "0";
         document.getElementById("sampleCount").textContent = `Samples: ${history.length}`;
         document.getElementById("lastUpdated").textContent = latest.updatedAt
           ? `Updated: ${new Date(latest.updatedAt).toLocaleTimeString([], { hour12: false })}`
@@ -572,24 +786,18 @@
 
         // Update Min / Avg / Max stats
         const spo2Stats = computeStats(history.map((h) => h.spo2));
-        if (spo2Stats) {
-          document.getElementById("spo2MinMax").textContent = `Min: ${spo2Stats.min}% | Max: ${spo2Stats.max}%`;
-          document.getElementById("spo2Avg").textContent = `Avg: ${spo2Stats.avg}%`;
-        } else {
-          document.getElementById("spo2MinMax").textContent = "Min: -- | Max: --";
-          document.getElementById("spo2Avg").textContent = "Avg: --";
-        }
+        document.getElementById("spo2MinMax").textContent = spo2Stats
+          ? `Min: ${spo2Stats.min}% | Max: ${spo2Stats.max}%`
+          : "Min: -- | Max: --";
+        document.getElementById("spo2Avg").textContent = spo2Stats ? `Avg: ${spo2Stats.avg}%` : "Avg: --";
 
         const hrStats = computeStats(history.map((h) => h.hr));
-        if (hrStats) {
-          document.getElementById("hrMinMax").textContent = `Min: ${hrStats.min} | Max: ${hrStats.max}`;
-          document.getElementById("hrAvg").textContent = `Avg: ${hrStats.avg} BPM`;
-        } else {
-          document.getElementById("hrMinMax").textContent = "Min: -- | Max: --";
-          document.getElementById("hrAvg").textContent = "Avg: --";
-        }
+        document.getElementById("hrMinMax").textContent = hrStats
+          ? `Min: ${hrStats.min} | Max: ${hrStats.max}`
+          : "Min: -- | Max: --";
+        document.getElementById("hrAvg").textContent = hrStats ? `Avg: ${hrStats.avg} BPM` : "Avg: --";
 
-        // Update all 3 charts
+        // Update Charts
         const labels = history.map((h) => h.time);
 
         spo2Chart.data.labels = labels;
@@ -599,6 +807,12 @@
         hrChart.data.labels = labels;
         hrChart.data.datasets[0].data = history.map((h) => h.hr);
         hrChart.update();
+
+        // Weather chart plots data only while the IoT board stream is active
+        weatherChart.data.labels = isBoardStreaming ? labels : [];
+        weatherChart.data.datasets[0].data = isBoardStreaming ? history.map((h) => h.tempC) : [];
+        weatherChart.data.datasets[1].data = isBoardStreaming ? history.map((h) => h.humidity) : [];
+        weatherChart.update();
 
         opticalChart.data.labels = labels;
         opticalChart.data.datasets[0].data = history.map((h) => h.ir);
