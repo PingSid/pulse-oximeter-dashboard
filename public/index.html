@@ -3,108 +3,430 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HW-605 Live Pulse Oximeter</title>
+  <title>STM32 + HW-605 Telemetry Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
+      --bg: #090d16;
+      --surface: #111827;
+      --surface-alt: #162033;
+      --border: #1f2d45;
+      --text: #f1f5f9;
       --muted: #94a3b8;
       --spo2: #38bdf8;
       --hr: #fb7185;
-      --ok: #34d399;
-      --warn: #fbbf24;
+      --ir: #a78bfa;
+      --red: #f59e0b;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at top, #111b2e 0%, var(--bg) 55%);
       color: var(--text);
-      padding: 24px;
-      display: flex;
-      justify-content: center;
+      min-height: 100vh;
+      padding: 24px 16px 40px;
     }
-    .container { width: 100%; max-width: 860px; }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    /* Top Header */
     header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 24px;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 22px;
+      margin-bottom: 20px;
     }
-    h1 { font-size: 1.4rem; font-weight: 700; }
+
+    .title-group h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .title-group p {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 3px;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
     .badge {
-      padding: 6px 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
       border-radius: 999px;
       font-size: 0.85rem;
       font-weight: 600;
-      background: var(--card);
+      background: var(--surface-alt);
       border: 1px solid var(--border);
+      color: var(--muted);
     }
-    .badge.live { color: var(--ok); border-color: var(--ok); }
-    .badge.nofinger { color: var(--warn); border-color: var(--warn); }
-    .badge.offline { color: var(--muted); }
-    .grid {
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .badge.live {
+      color: var(--ok);
+      border-color: rgba(16, 185, 129, 0.4);
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    .badge.live .dot {
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+      animation: pulse 1.4s infinite;
+    }
+
+    .badge.nofinger {
+      color: var(--warn);
+      border-color: rgba(245, 158, 11, 0.4);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .badge.nofinger .dot {
+      background: var(--warn);
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.6; }
+    }
+
+    .reset-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.12);
+      color: #fca5a5;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .reset-btn:hover {
+      background: rgba(239, 68, 68, 0.24);
+      border-color: var(--danger);
+      color: #ffffff;
+    }
+
+    .reset-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* Metric Cards */
+    .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
       gap: 16px;
       margin-bottom: 20px;
     }
+
     .card {
-      background: var(--card);
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 16px;
       padding: 20px;
     }
-    .label { color: var(--muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; }
-    .value { font-size: 2.8rem; font-weight: 800; margin: 8px 0 4px; }
-    .spo2-val { color: var(--spo2); }
-    .hr-val { color: var(--hr); }
-    .sub { color: var(--muted); font-size: 0.85rem; }
-    .chart-box { height: 280px; margin-top: 12px; }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .card-label {
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .pill {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--surface-alt);
+      color: var(--muted);
+    }
+
+    .kpi-value {
+      font-size: 2.5rem;
+      font-weight: 800;
+      line-height: 1.1;
+      margin-bottom: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .spo2-color { color: var(--spo2); }
+    .hr-color { color: var(--hr); }
+    .ir-color { color: var(--ir); }
+    .red-color { color: var(--red); }
+
+    .kpi-footer {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+
+    /* Charts Grid */
+    .charts-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 540px) {
+      .charts-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .chart-card h2 {
+      font-size: 0.98rem;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .chart-card p {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .chart-wrapper {
+      position: relative;
+      height: 260px;
+      width: 100%;
+    }
+
+    .chart-wrapper.tall {
+      height: 280px;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <h1>STM32 + HW-605 Live Vitals</h1>
-      <span id="statusBadge" class="badge offline">Waiting for sensor...</span>
+      <div class="title-group">
+        <h1>STM32 + HW-605 Pulse Oximeter</h1>
+        <p>Real-time blood oxygen, heart rate, and optical PPG telemetry</p>
+      </div>
+      <div class="controls">
+        <span id="statusBadge" class="badge">
+          <span class="dot"></span>
+          <span id="statusText">Connecting...</span>
+        </span>
+        <button id="resetBtn" class="reset-btn" onclick="resetValues()">
+          &#8635; Reset Values
+        </button>
+      </div>
     </header>
 
-    <div class="grid">
+    <!-- 4 KPI Summary Cards -->
+    <div class="kpi-grid">
       <div class="card">
-        <div class="label">Blood Oxygen (SpO2)</div>
-        <div id="spo2Val" class="value spo2-val">--%</div>
-        <div class="sub">Normal range: 95% – 100%</div>
+        <div class="card-header">
+          <span class="card-label">Blood Oxygen (SpO2)</span>
+          <span id="spo2Tag" class="pill">Target 95–100%</span>
+        </div>
+        <div id="spo2Val" class="kpi-value spo2-color">--%</div>
+        <div class="kpi-footer">
+          <span id="spo2MinMax">Min: -- | Max: --</span>
+          <span id="spo2Avg">Avg: --</span>
+        </div>
       </div>
 
       <div class="card">
-        <div class="label">Heart Rate</div>
-        <div id="hrVal" class="value hr-val">-- BPM</div>
-        <div class="sub">Resting range: 60 – 100 BPM</div>
+        <div class="card-header">
+          <span class="card-label">Heart Rate</span>
+          <span id="hrTag" class="pill">Target 60–100 BPM</span>
+        </div>
+        <div id="hrVal" class="kpi-value hr-color">-- BPM</div>
+        <div class="kpi-footer">
+          <span id="hrMinMax">Min: -- | Max: --</span>
+          <span id="hrAvg">Avg: --</span>
+        </div>
       </div>
 
       <div class="card">
-        <div class="label">Optical Signal (IR / Red)</div>
-        <div id="irVal" class="value" style="font-size: 1.7rem; margin-top: 16px;">IR: 0</div>
-        <div id="redVal" class="sub">Red: 0</div>
+        <div class="card-header">
+          <span class="card-label">Infrared (IR) Signal</span>
+          <span id="fingerTag" class="pill">Threshold &ge; 50k</span>
+        </div>
+        <div id="irVal" class="kpi-value ir-color">0</div>
+        <div class="kpi-footer">
+          <span>MAX30102 18-bit ADC</span>
+          <span id="sampleCount">Samples: 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-label">Red LED Signal</span>
+          <span class="pill">660 nm Channel</span>
+        </div>
+        <div id="redVal" class="kpi-value red-color">0</div>
+        <div class="kpi-footer">
+          <span>Optical Absorption</span>
+          <span id="lastUpdated">Updated: --</span>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="label">Live Trend (Last 60 Samples)</div>
-      <div class="chart-box">
-        <canvas id="vitalsChart"></canvas>
+    <!-- Row 1: Separate SpO2 and Heart Rate Charts -->
+    <div class="charts-row">
+      <div class="card chart-card">
+        <h2>Blood Oxygen Saturation (SpO2)</h2>
+        <p>Percentage oxygen saturation over time (85% – 100% scale)</p>
+        <div class="chart-wrapper">
+          <canvas id="spo2Chart"></canvas>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <h2>Heart Rate (BPM)</h2>
+        <p>Beats per minute over time (40 – 160 BPM scale)</p>
+        <div class="chart-wrapper">
+          <canvas id="hrChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 2: Full-width Optical Intensity (IR & Red) Chart -->
+    <div class="card chart-card">
+      <h2>Raw Optical PPG Intensity (IR vs. Red Channel)</h2>
+      <p>Raw reflected light counts used to detect finger contact and pulse perfusion</p>
+      <div class="chart-wrapper tall">
+        <canvas id="opticalChart"></canvas>
       </div>
     </div>
   </div>
 
   <script>
-    const ctx = document.getElementById("vitalsChart").getContext("2d");
-    const chart = new Chart(ctx, {
+    let ignoreUntil = 0;
+
+    function buildAxisOptions(yTitle, yMin, yMax, stepSize, tickFormatter) {
+      return {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: {
+          mode: "index",
+          intersect: false
+        },
+        plugins: {
+          legend: {
+            labels: {
+              color: "#e2e8f0",
+              boxWidth: 12,
+              font: { size: 12 }
+            }
+          }
+        },
+        scales: {
+          x: {
+            title: {
+              display: true,
+              text: "Timestamp (HH:MM:SS)",
+              color: "#94a3b8",
+              font: { size: 11, weight: "600" }
+            },
+            ticks: {
+              color: "#94a3b8",
+              maxTicksLimit: 8,
+              font: { size: 11 }
+            },
+            grid: {
+              color: "rgba(51, 65, 85, 0.35)"
+            }
+          },
+          y: {
+            min: yMin,
+            max: yMax,
+            title: {
+              display: true,
+              text: yTitle,
+              color: "#94a3b8",
+              font: { size: 11, weight: "600" }
+            },
+            ticks: {
+              color: "#94a3b8",
+              stepSize: stepSize,
+              font: { size: 11 },
+              callback: tickFormatter || ((v) => v)
+            },
+            grid: {
+              color: "rgba(51, 65, 85, 0.35)"
+            }
+          }
+        }
+      };
+    }
+
+    // 1. SpO2 Chart
+    const spo2Chart = new Chart(document.getElementById("spo2Chart"), {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "SpO2 (%)",
+            data: [],
+            borderColor: "#38bdf8",
+            backgroundColor: "rgba(56, 189, 248, 0.16)",
+            borderWidth: 2.5,
+            pointRadius: 2.5,
+            fill: true,
+            tension: 0.3,
+            spanGaps: false
+          }
+        ]
+      },
+      options: buildAxisOptions("SpO2 (%)", 85, 100, 3, (v) => `${v}%`)
+    });
+
+    // 2. Heart Rate Chart
+    const hrChart = new Chart(document.getElementById("hrChart"), {
       type: "line",
       data: {
         labels: [],
@@ -113,79 +435,175 @@
             label: "Heart Rate (BPM)",
             data: [],
             borderColor: "#fb7185",
-            backgroundColor: "rgba(251, 113, 133, 0.15)",
+            backgroundColor: "rgba(251, 113, 133, 0.16)",
+            borderWidth: 2.5,
+            pointRadius: 2.5,
+            fill: true,
             tension: 0.3,
-            yAxisID: "y"
-          },
-          {
-            label: "SpO2 (%)",
-            data: [],
-            borderColor: "#38bdf8",
-            backgroundColor: "rgba(56, 189, 248, 0.15)",
-            tension: 0.3,
-            yAxisID: "y1"
+            spanGaps: false
           }
         ]
       },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
-        scales: {
-          x: { ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
-          y: {
-            type: "linear",
-            position: "left",
-            min: 40,
-            max: 160,
-            ticks: { color: "#fb7185" },
-            grid: { color: "#334155" }
-          },
-          y1: {
-            type: "linear",
-            position: "right",
-            min: 80,
-            max: 100,
-            ticks: { color: "#38bdf8" },
-            grid: { drawOnChartArea: false }
-          }
-        },
-        plugins: { legend: { labels: { color: "#f8fafc" } } }
-      }
+      options: buildAxisOptions("Heart Rate (BPM)", 40, 160, 20, (v) => `${v}`)
     });
 
+    // 3. Optical Intensity (IR & Red) Chart
+    const opticalChart = new Chart(document.getElementById("opticalChart"), {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Infrared (IR) Counts",
+            data: [],
+            borderColor: "#a78bfa",
+            backgroundColor: "rgba(167, 139, 250, 0.12)",
+            borderWidth: 2,
+            pointRadius: 2,
+            fill: true,
+            tension: 0.25
+          },
+          {
+            label: "Red LED Counts",
+            data: [],
+            borderColor: "#f59e0b",
+            backgroundColor: "rgba(245, 158, 11, 0.08)",
+            borderWidth: 2,
+            pointRadius: 2,
+            fill: false,
+            tension: 0.25
+          }
+        ]
+      },
+      options: buildAxisOptions(
+        "Sensor Intensity (ADC Counts)",
+        0,
+        undefined,
+        undefined,
+        (v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)
+      )
+    });
+
+    function computeStats(values) {
+      const valid = values.filter((v) => typeof v === "number" && !isNaN(v));
+      if (!valid.length) return null;
+      const min = Math.min(...valid);
+      const max = Math.max(...valid);
+      const avg = Math.round(valid.reduce((a, b) => a + b, 0) / valid.length);
+      return { min, max, avg };
+    }
+
+    function clearDashboardUI() {
+      document.getElementById("spo2Val").textContent = "--%";
+      document.getElementById("hrVal").textContent = "-- BPM";
+      document.getElementById("irVal").textContent = "0";
+      document.getElementById("redVal").textContent = "0";
+      document.getElementById("spo2MinMax").textContent = "Min: -- | Max: --";
+      document.getElementById("spo2Avg").textContent = "Avg: --";
+      document.getElementById("hrMinMax").textContent = "Min: -- | Max: --";
+      document.getElementById("hrAvg").textContent = "Avg: --";
+      document.getElementById("sampleCount").textContent = "Samples: 0";
+      document.getElementById("lastUpdated").textContent = "Updated: --";
+
+      [spo2Chart, hrChart, opticalChart].forEach((chart) => {
+        chart.data.labels = [];
+        chart.data.datasets.forEach((ds) => (ds.data = []));
+        chart.update();
+      });
+    }
+
+    async function resetValues() {
+      const btn = document.getElementById("resetBtn");
+      btn.disabled = true;
+      btn.textContent = "Clearing...";
+      ignoreUntil = Date.now() + 1200;
+
+      try {
+        await fetch("/api/reset", { method: "POST" });
+        clearDashboardUI();
+        btn.textContent = "✓ Cleared";
+      } catch (err) {
+        console.error("Reset failed:", err);
+        btn.textContent = "Error";
+      } finally {
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.innerHTML = "&#8635; Reset Values";
+        }, 1200);
+      }
+    }
+
     async function refresh() {
+      if (Date.now() < ignoreUntil) return;
+
       try {
         const res = await fetch("/api/latest");
         const { latest, history } = await res.json();
+
         const badge = document.getElementById("statusBadge");
+        const statusText = document.getElementById("statusText");
 
         const ageSec = latest.updatedAt
           ? (Date.now() - new Date(latest.updatedAt).getTime()) / 1000
           : 999;
 
-        if (ageSec > 10) {
-          badge.textContent = "Bridge Offline";
-          badge.className = "badge offline";
+        if (!latest.updatedAt || ageSec > 10) {
+          badge.className = "badge";
+          statusText.textContent = latest.updatedAt ? "Bridge Offline" : "Waiting for Data";
         } else if (!latest.finger) {
-          badge.textContent = "No Finger Detected";
           badge.className = "badge nofinger";
+          statusText.textContent = "No Finger Detected";
         } else {
-          badge.textContent = "Live • Finger Detected";
           badge.className = "badge live";
+          statusText.textContent = "Live • Finger Detected";
         }
 
+        // Update KPI numbers
         document.getElementById("spo2Val").textContent =
           latest.finger && latest.spo2 ? `${latest.spo2}%` : "--%";
         document.getElementById("hrVal").textContent =
           latest.finger && latest.hr ? `${latest.hr} BPM` : "-- BPM";
-        document.getElementById("irVal").textContent = `IR: ${latest.ir.toLocaleString()}`;
-        document.getElementById("redVal").textContent = `Red: ${latest.red.toLocaleString()}`;
+        document.getElementById("irVal").textContent = (latest.ir || 0).toLocaleString();
+        document.getElementById("redVal").textContent = (latest.red || 0).toLocaleString();
+        document.getElementById("sampleCount").textContent = `Samples: ${history.length}`;
+        document.getElementById("lastUpdated").textContent = latest.updatedAt
+          ? `Updated: ${new Date(latest.updatedAt).toLocaleTimeString([], { hour12: false })}`
+          : "Updated: --";
 
-        chart.data.labels = history.map(h => h.time);
-        chart.data.datasets[0].data = history.map(h => h.hr);
-        chart.data.datasets[1].data = history.map(h => h.spo2);
-        chart.update();
+        // Update Min / Avg / Max stats
+        const spo2Stats = computeStats(history.map((h) => h.spo2));
+        if (spo2Stats) {
+          document.getElementById("spo2MinMax").textContent = `Min: ${spo2Stats.min}% | Max: ${spo2Stats.max}%`;
+          document.getElementById("spo2Avg").textContent = `Avg: ${spo2Stats.avg}%`;
+        } else {
+          document.getElementById("spo2MinMax").textContent = "Min: -- | Max: --";
+          document.getElementById("spo2Avg").textContent = "Avg: --";
+        }
+
+        const hrStats = computeStats(history.map((h) => h.hr));
+        if (hrStats) {
+          document.getElementById("hrMinMax").textContent = `Min: ${hrStats.min} | Max: ${hrStats.max}`;
+          document.getElementById("hrAvg").textContent = `Avg: ${hrStats.avg} BPM`;
+        } else {
+          document.getElementById("hrMinMax").textContent = "Min: -- | Max: --";
+          document.getElementById("hrAvg").textContent = "Avg: --";
+        }
+
+        // Update all 3 charts
+        const labels = history.map((h) => h.time);
+
+        spo2Chart.data.labels = labels;
+        spo2Chart.data.datasets[0].data = history.map((h) => h.spo2);
+        spo2Chart.update();
+
+        hrChart.data.labels = labels;
+        hrChart.data.datasets[0].data = history.map((h) => h.hr);
+        hrChart.update();
+
+        opticalChart.data.labels = labels;
+        opticalChart.data.datasets[0].data = history.map((h) => h.ir);
+        opticalChart.data.datasets[1].data = history.map((h) => h.red);
+        opticalChart.update();
       } catch (err) {
         console.error(err);
       }

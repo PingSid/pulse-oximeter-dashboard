@@ -8,18 +8,21 @@ const API_KEY = process.env.API_KEY || "Sidhu@lechu22";
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
-let latestReading = {
-  finger: false,
-  spo2: null,
-  hr: null,
-  red: 0,
-  ir: 0,
-  updatedAt: null
-};
+function createEmptyReading() {
+  return {
+    finger: false,
+    spo2: null,
+    hr: null,
+    red: 0,
+    ir: 0,
+    updatedAt: null
+  };
+}
 
-const history = []; // Keeps last 60 valid readings for the live graph
+let latestReading = createEmptyReading();
+const history = []; // Stores up to 60 recent samples
 
-// Endpoint for your USB bridge to push new sensor readings
+// Endpoint for bridge.py to push new STM32 sensor readings
 app.post("/api/readings", (req, res) => {
   const key = req.headers["x-api-key"];
   if (key !== API_KEY) {
@@ -27,26 +30,41 @@ app.post("/api/readings", (req, res) => {
   }
 
   const { finger, spo2, hr, red, ir } = req.body;
-  const now = new Date().toISOString();
+  const now = new Date();
 
   latestReading = {
     finger: Boolean(finger),
-    spo2: spo2 !== null && spo2 !== undefined ? Number(spo2) : null,
-    hr: hr !== null && hr !== undefined ? Number(hr) : null,
+    spo2: finger && spo2 !== null && spo2 !== undefined ? Number(spo2) : null,
+    hr: finger && hr !== null && hr !== undefined ? Number(hr) : null,
     red: Number(red) || 0,
     ir: Number(ir) || 0,
-    updatedAt: now
+    updatedAt: now.toISOString()
   };
 
-  if (latestReading.finger && (latestReading.spo2 || latestReading.hr)) {
-    history.push({
-      time: new Date().toLocaleTimeString([], { hour12: false }),
-      spo2: latestReading.spo2,
-      hr: latestReading.hr
-    });
-    if (history.length > 60) history.shift();
+  history.push({
+    time: now.toLocaleTimeString([], {
+      hour12: false,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit"
+    }),
+    spo2: latestReading.spo2,
+    hr: latestReading.hr,
+    ir: latestReading.ir,
+    red: latestReading.red
+  });
+
+  if (history.length > 60) {
+    history.shift();
   }
 
+  res.json({ ok: true });
+});
+
+// Endpoint for the dashboard Reset button to clear all stored values
+app.post("/api/reset", (req, res) => {
+  latestReading = createEmptyReading();
+  history.length = 0;
   res.json({ ok: true });
 });
 
